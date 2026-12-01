@@ -88,7 +88,6 @@ class PSFModel:
         )
         return zoom(A, zoom_factors, order=order)
 
-
     def get_psf_new(self, pad_factor=8, normalized=True, restart=False, psf_size=1024):
         """
         Return the result of the PSF calculation, for the wavefront and the perfect PSF (airy)
@@ -105,13 +104,16 @@ class PSFModel:
         surface = np.zeros((psf_size, psf_size), dtype=complex)
         size_surface_pad = psf_size // pad_factor
         wavefront = self.wavefront.copy()
-        wavefront_new = self._downsample_mean(self.wavefront.copy(), (size_surface_pad, size_surface_pad))
+        wavefront_new = self._downsample_mean(wavefront, (size_surface_pad, size_surface_pad))
+        mask_new = self._downsample_mean(self.mask, (size_surface_pad, size_surface_pad))
+
         self.complex_pupil_small = np.zeros_like(wavefront_new, dtype=complex)
-        self.complex_pupil_small = np.exp(1j * wavefront_new)
-        '''
+        self.complex_pupil_small[mask_new] = np.exp(1j * wavefront_new[mask_new])
+
         # Create final surface (resized)
         surface[center-size_surface_pad//2:center+size_surface_pad//2,
             center-size_surface_pad//2:center+size_surface_pad//2] = self.complex_pupil_small
+
         # Process PSF on new pupil
         self.psf_real = np.abs(np.fft.fftshift(np.fft.fft2(surface))) ** 2
         self.psf_real_norm = self.psf_real / self.psf_real.max()
@@ -130,7 +132,7 @@ class PSFModel:
             return self.psf_real_norm, self.perfect_psf_norm, center, pad_factor
         else:
             return self.psf_real, self.perfect_psf, center, self.pad_factor
-        '''
+
         return None, None, center, self.pad_factor
 
     def get_psf(self, pad_factor=8, normalized=True, restart=False):
