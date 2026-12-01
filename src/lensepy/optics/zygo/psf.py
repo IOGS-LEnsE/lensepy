@@ -228,7 +228,7 @@ if __name__ == '__main__':
               0, 0, 0, 0, 0, 0]
 
     nb_of_images_per_set = 5
-    file_path = '../../../../../lensepy-data/optics/zygo/test4.mat'
+    file_path = '../../../../../lensepy-data/optics/zygo/test3.mat'
     data_set = DataSet()
     data_set.load_images_set_from_file(file_path)
     data_set.load_masks_from_file(file_path)
@@ -271,7 +271,7 @@ if __name__ == '__main__':
     new_wf = correction_phase(zernike)
 
     psf = PSFModel(wavefront=new_wf, mask=mask)
-    psf_disp, psf_perfect, center, pad = psf.get_psf(normalized=True, pad_factor=8)
+    psf_disp, psf_perfect, center, pad = psf.get_psf(normalized=False, pad_factor=8)
     wf = psf.get_wavefront()
 
     '''
@@ -311,9 +311,10 @@ if __name__ == '__main__':
     center = psf_slice_r.shape[0] // 2
     step = 50
     plt.figure()
-    plt.plot(psf_slice_r[center-step:center+step])
-    plt.plot(psf_slice_p[center-step:center+step])
+    plt.plot(psf_slice_r[center-step:center+step], label='real PSF')
+    plt.plot(psf_slice_p[center-step:center+step], label='psf')
     plt.title('PSF slice')
+    plt.legend()
 
     '''
     circled, circled_ok = psf.get_circled_energy()
