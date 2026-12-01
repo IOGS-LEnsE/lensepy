@@ -43,12 +43,20 @@ class PSFModel:
             self.wavefront = wavefront
             self.mask = mask
 
-        self.complex_pupil = np.zeros_like(self.wavefront, dtype=complex)
-        self.complex_pupil[self.mask] = np.exp(1j * self.wavefront[self.mask])
-        self.complex_pupil = np.ma.masked_where(np.logical_not(self.mask), self.complex_pupil)
+        self.complex_pupil = self._get_pupil_from_wavefront(self.wavefront, self.mask)
         self.N_size = self.complex_pupil.shape[0]
+        self.complex_pupil_small = None
 
-    def get_psf(self, pad_factor=8, normalized=True, restart=False, psf_size=1024):
+    def _get_pupil_from_wavefront(self, wavefront, mask=None):
+        complex_pupil = np.zeros_like(wavefront, dtype=complex)
+        if mask is not None:
+            complex_pupil[mask] = np.exp(1j * wavefront[mask])
+            complex_pupil = np.ma.masked_where(np.logical_not(mask), complex_pupil)
+        else:
+            complex_pupil = np.exp(1j * wavefront)
+        return complex_pupil
+
+    def get_psf(self, pad_factor=8, normalized=True, restart=False, psf_size=2048):
         """
         Return the result of the PSF calculation, for the wavefront and the perfect PSF (airy)
         :param pad_factor:  Zero padding factor
@@ -57,47 +65,36 @@ class PSFModel:
         """
         self.pad_factor = pad_factor
         if self.complex_pupil is None:
-            self.get_pupil()
-        # Create final surface
+            return None, None, 0, 0
+        # Resize pupil
         surface = np.zeros((psf_size, psf_size), dtype=complex)
-        self.N_size = psf_size // pad_factor
-        center = psf_size // 2
         size_surface_pad = psf_size // pad_factor
-        complex_pupil_new = resize_image_ratio(self.complex_pupil, size_surface_pad, size_surface_pad)
+        wavefront_new = resize_image_ratio(self.wavefront, size_surface_pad, size_surface_pad).astype(np.float64)
+        wavefront_new = np.zeros((size_surface_pad, size_surface_pad), dtype=float)
+        self.complex_pupil_small = np.zeros_like(wavefront_new, dtype=complex)
+        self.complex_pupil_small = np.exp(1j * wavefront_new)
 
+        # Create final surface (resized)
+        center = psf_size // 2
+        surface[center-size_surface_pad//2:center+size_surface_pad//2,
+            center-size_surface_pad//2:center+size_surface_pad//2] = self.complex_pupil_small
+        # Process PSF on new pupil
+        self.psf_real = np.abs(np.fft.fftshift(np.fft.fft2(surface))) ** 2
+        self.psf_real_norm = self.psf_real / self.psf_real.max()
 
-
-        ## old
-        center = self.pad_factor * self.N_size // 2
-        half_width = self.pad_factor * self.N_size // 2
-        if self.perfect_psf is None or restart is True:
-            perfect_phase = np.zeros((self.N_size, self.N_size), dtype=float)
-            perfect_complex_pupil = np.zeros_like(self.complex_pupil, dtype=complex)
-            perfect_complex_pupil[self.mask] = np.exp(1j * perfect_phase[self.mask])
-            U_padded_perfect = np.zeros((self.pad_factor * self.N_size, self.pad_factor * self.N_size), dtype=complex)
-            U_padded_perfect[self.N_size // 2:self.N_size // 2 + self.N_size, self.N_size // 2:self.N_size // 2 + self.N_size] = perfect_complex_pupil
-            self.perfect_psf = np.abs(np.fft.fftshift(np.fft.fft2(U_padded_perfect))) ** 2
-            self.perfect_psf_norm = self.perfect_psf/self.perfect_psf.max()
-
-        if self.complex_pupil is not None:
-            U_padded = np.zeros((self.pad_factor * self.N_size, self.pad_factor * self.N_size), dtype=complex)
-            U_padded[self.N_size // 2:self.N_size // 2 + self.N_size, self.N_size // 2:self.N_size // 2 + self.N_size] = self.complex_pupil
-            self.psf_real = np.abs(np.fft.fftshift(np.fft.fft2(U_padded))) ** 2
-            self.psf_real_norm = self.psf_real / self.psf_real.max()
-
-            # Remove Padding
-            x0 = center - center // self.pad_factor
-            x1 = center + center // self.pad_factor
-            self.psf_real = self.psf_real[x0:x1, x0:x1]
-            self.perfect_psf = self.perfect_psf[x0:x1, x0:x1]
-            self.psf_real_norm = self.psf_real_norm[x0:x1, x0:x1]
-            self.perfect_psf_norm = self.perfect_psf_norm[x0:x1, x0:x1]
-
-            #
-            if normalized:
-                return self.psf_real_norm, self.perfect_psf_norm, center, pad_factor
-            else:
-                return self.psf_real, self.perfect_psf, center, self.pad_factor
+        # Process perfect PSF (airy)
+        surface_perf = np.zeros((psf_size, psf_size), dtype=complex)
+        perfect_phase = np.zeros((size_surface_pad, size_surface_pad), dtype=float)
+        complex_pupil_small_perf = np.zeros_like(perfect_phase, dtype=complex)
+        complex_pupil_small_perf = np.exp(1j * perfect_phase)
+        surface_perf[center - size_surface_pad // 2:center + size_surface_pad // 2,
+            center - size_surface_pad // 2:center + size_surface_pad // 2] = complex_pupil_small_perf
+        self.perfect_psf = np.abs(np.fft.fftshift(np.fft.fft2(surface_perf))) ** 2
+        self.perfect_psf_norm = self.perfect_psf / self.perfect_psf.max()
+        if normalized:
+            return self.psf_real_norm, self.perfect_psf_norm, center, pad_factor
+        else:
+            return self.psf_real, self.perfect_psf, center, self.pad_factor
         return None, None, center, self.pad_factor
 
     def get_psf2(self, pad_factor=8, normalized=True, restart=False):
@@ -109,7 +106,7 @@ class PSFModel:
         """
         self.pad_factor = pad_factor
         if self.complex_pupil is None:
-            self.get_pupil()
+            return
         center = self.pad_factor * self.N_size // 2
         half_width = self.pad_factor * self.N_size // 2
         if self.perfect_psf is None or restart is True:
@@ -178,8 +175,11 @@ class PSFModel:
     def get_wavefront(self):
         return self.wavefront
 
-    def get_pupil(self):
-        return self.complex_pupil
+    def get_pupil(self, small=False):
+        if small:
+            return self.complex_pupil_small
+        else:
+            return self.complex_pupil
 
     def get_psf_real(self):
         return self.psf_real
@@ -228,7 +228,7 @@ if __name__ == '__main__':
               0, 0, 0, 0, 0, 0]
 
     nb_of_images_per_set = 5
-    file_path = '../../../../../lensepy-data/optics/zygo/test3.mat'
+    file_path = '../../../../../lensepy-data/optics/zygo/test4.mat'
     data_set = DataSet()
     data_set.load_images_set_from_file(file_path)
     data_set.load_masks_from_file(file_path)
@@ -253,53 +253,69 @@ if __name__ == '__main__':
     if phase_test.process_unwrapped_phase():
         print('Unwrapped Phase OK')
     unwrapped = phase_test.get_unwrapped_phase()
+    '''
     if unwrapped is not None:
         plt.figure()
         plt.imshow(unwrapped, cmap='gray')
         plt.colorbar()
+    
+    '''
 
     # Test class
     wf = phase_test.get_unwrapped_phase()
     mask = phase_test.get_mask()
 
 
-    print(f'wf.shape = {wf.shape}')
-
     # Correction
     zernike = process_zernike(phase_test)
     new_wf = correction_phase(zernike)
 
     psf = PSFModel(wavefront=new_wf, mask=mask)
-    psf_disp, psf_perfect, center, pad = psf.get_psf(normalized=False, pad_factor=8)
+    psf_disp, psf_perfect, center, pad = psf.get_psf(normalized=True, pad_factor=8)
     wf = psf.get_wavefront()
 
-    pup = psf.get_pupil()
     '''
+    pup = psf.get_pupil()
     plt.figure()
     plt.imshow(np.abs(pup), cmap='gray')
+    plt.title('Normal Pupil')
     plt.colorbar()
-    '''
+    pup_s = psf.get_pupil(small=True)
+    plt.figure()
+    plt.imshow(np.abs(pup_s), cmap='gray')
+    plt.title('Small Pupil')
+    plt.colorbar()
 
-    '''
     plt.figure()
     plt.imshow(wf, cmap='gray')
     plt.colorbar()
     plt.title('Wavefront down')
+
     '''
+    plt.figure()
+    plt.imshow(np.abs(psf_perfect), cmap='gray')
+    plt.axhline(y=psf_perfect.shape[1]//2, color='r', linestyle='-', linewidth=2)
+    plt.axvline(x=psf_perfect.shape[0]//2, color='r', linestyle='-', linewidth=2)
+    plt.colorbar()
+    plt.title('PSF surface PERFECT')
 
     plt.figure()
     plt.imshow(np.abs(psf_disp), cmap='gray')
-    plt.axhline(y=psf_disp.shape[1]//2, color='r', linestyle='-', linewidth=2)
-    plt.axvline(x=psf_disp.shape[0]//2, color='r', linestyle='-', linewidth=2)
+    plt.axhline(y=psf_disp.shape[1] // 2, color='r', linestyle='-', linewidth=2)
+    plt.axvline(x=psf_disp.shape[0] // 2, color='r', linestyle='-', linewidth=2)
     plt.colorbar()
-    plt.title('PSF surface')
+    plt.title('PSF surface REAL')
 
-    psf_slice = psf_disp[psf_disp.shape[1]//2, :]
-
+    psf_slice_r = psf_disp[psf_disp.shape[1] // 2, :]
+    psf_slice_p = psf_perfect[psf_disp.shape[1]//2, :]
+    center = psf_slice_r.shape[0] // 2
+    step = 50
     plt.figure()
-    plt.plot(psf_slice)
-    '''
+    plt.plot(psf_slice_r[center-step:center+step])
+    plt.plot(psf_slice_p[center-step:center+step])
+    plt.title('PSF slice')
 
+    '''
     circled, circled_ok = psf.get_circled_energy()
 
     plt.figure()
