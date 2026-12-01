@@ -43,6 +43,12 @@ class SimulatedPhase:
         self.set_coefficients(coeffs)
         self.process_unwrapped_phase()
 
+    def process_data(self):
+        pass
+
+    def is_analysis_ready(self):
+        return True
+
     def get_complex_pupil(self):
         """
 
