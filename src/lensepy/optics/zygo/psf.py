@@ -123,7 +123,7 @@ class PSFModel:
             surface_perf = np.zeros((psf_size, psf_size), dtype=complex)
             perfect_phase = np.zeros((size_surface_pad, size_surface_pad), dtype=float)
             complex_pupil_small_perf = np.zeros_like(perfect_phase, dtype=complex)
-            complex_pupil_small_perf = np.exp(1j * perfect_phase)
+            complex_pupil_small_perf[mask_new] = np.exp(1j * perfect_phase[mask_new])
             surface_perf[center - size_surface_pad // 2:center + size_surface_pad // 2,
                 center - size_surface_pad // 2:center + size_surface_pad // 2] = complex_pupil_small_perf
             self.perfect_psf = np.abs(np.fft.fftshift(np.fft.fft2(surface_perf))) ** 2
@@ -268,7 +268,7 @@ if __name__ == '__main__':
               0, 0, 0, 0, 0, 0]
 
     nb_of_images_per_set = 5
-    file_path = '../../../../../lensepy-data/optics/zygo/test5_V.mat'
+    file_path = '../../../../../lensepy-data/optics/zygo/test3.mat'
     data_set = DataSet()
     data_set.load_images_set_from_file(file_path)
     data_set.load_masks_from_file(file_path)
@@ -309,8 +309,12 @@ if __name__ == '__main__':
     new_wf = correction_phase(zernike)
 
     psf = PSFModel(wavefront=new_wf, mask=mask)
-    psf_disp, psf_perfect, center, pad = psf.get_psf_new(normalized=False, pad_factor=8)
+    #psf_disp, psf_perfect, center, pad = psf.get_psf_new(normalized=False, pad_factor=8)
+    psf_disp, psf_perfect, center, pad = psf.get_psf(normalized=False, pad_factor=8)
     wf = psf.get_wavefront()
+
+    strehl_r = psf.get_strehl_ratio()
+    print(f'Strehl = {strehl_r}')
 
     '''
     pup = psf.get_pupil()

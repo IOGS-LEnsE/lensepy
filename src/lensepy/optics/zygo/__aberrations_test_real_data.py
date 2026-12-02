@@ -3,7 +3,7 @@ from aberrations_simulation import *
 
 if __name__ == "__main__":
 
-    file_path = '../../../../../lensepy-data/optics/zygo/test4.mat'
+    file_path = '../../../../../lensepy-data/optics/zygo/test3.mat'
     threshold_zoom = 0.01
 
     s_phase = SimulatedPhase()
@@ -103,7 +103,6 @@ if __name__ == "__main__":
     ax[1,2].legend()
     ax[1,2].set_title('Slice of each FTM')
     '''
-    '''
 
 
     ########################
@@ -122,7 +121,7 @@ if __name__ == "__main__":
     mask = phase_test.get_mask()
 
     psf = PSFModel(wavefront=surface, mask=mask)
-    psf_c, psf_perfect, center_x, padding = psf.get_psf(normalized=True)
+    psf_c, psf_perfect, center_x, padding = psf.get_psf_new(normalized=True)
 
     ftm_c, ftm_perfect = psf.get_ftm(normalized=True)
 
@@ -131,6 +130,7 @@ if __name__ == "__main__":
 
     # Zoom
     psf_c, size_z = zoom_image_square(psf_c, threshold=threshold_zoom)
+    y_max, x_max = np.unravel_index(np.argmax(psf_c), psf_c.shape)
     line_slice_psf = psf_c.shape[0] // 2
     psf_perfect = crop_square_radius(psf_perfect, size_z)
 
@@ -158,7 +158,7 @@ if __name__ == "__main__":
 
     ax[1,0].imshow(np.abs(psf_perfect))
     ax[1,0].set_title('Airy')
-    ax[1,1].plot(strehl_ratio*psf_c[line_slice_psf,:], label='Real PSF')
+    ax[1,1].plot(strehl_ratio*psf_c[y_max,:], label='Real PSF')
     ax[1,1].plot(psf_perfect[:,line_slice_psf], label='Perfect PSF (Airy)')
     ax[1,1].legend()
     ax[1,1].set_title('Slice of each PSF')
@@ -170,6 +170,6 @@ if __name__ == "__main__":
                  label='Real FTM Diag')
     ax[1,2].legend()
     ax[1,2].set_title('Slice of each FTM')
-    '''
+
 
     plt.show()
