@@ -437,6 +437,13 @@ class Zernike:
         Astigmatism | √(C5²+C6²)    | 1/2 * arctan(C6/C5)
         Coma        | 3*√(C8²+C7²)  | arctan(C8/C7)
         Sph. Ab.    | 6*C11         |    no
+
+        From Gaelle ?
+        SA3 = 6√5 C_8-30√7 C_15
+        CMA3 = 3√8 √(C_6^2+C_7^2 ) – angle =arctan⁡〖C_7/C_6 〗
+        AST3 = √6 √(C_4^2+C_5^2 ) -- – angle =arctan⁡〖C_5/C_4 〗
+        SA5=20√7 C_15
+
         """
         c = self.coeff_list
         state = True

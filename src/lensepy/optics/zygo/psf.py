@@ -36,6 +36,8 @@ class PSFModel:
         self.perfect_psf_norm = None
         self.psf_real_norm = None
         self.pad_factor = 1
+        self.f_number = 1
+        self.wavelength = 632.8
 
         if self.phase is not None:
             self.wavefront = self.phase.get_unwrapped_phase()
@@ -230,6 +232,17 @@ class PSFModel:
     def get_size(self):
         return self.N_size
 
+    def get_wavelength(self):
+        return self.wavefront
+
+    def set_wavelength(self, wavelength):
+        self.wavelength = wavelength
+
+    def get_f_number(self):
+        return self.f_number
+
+    def set_f_number(self, f_number):
+        self.f_number = f_number
 
 
 if __name__ == '__main__':
