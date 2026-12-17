@@ -233,7 +233,7 @@ class PSFModel:
         return self.N_size
 
     def get_wavelength(self):
-        return self.wavefront
+        return self.wavelength
 
     def set_wavelength(self, wavelength):
         self.wavelength = wavelength
@@ -243,6 +243,157 @@ class PSFModel:
 
     def set_f_number(self, f_number):
         self.f_number = f_number
+
+    def generate_psf_ftm_axes(self, axis_type='lambda', unit='nm', domain='spatial'):
+        """
+        Generate axis of PSF and FTM with pad_factor.
+        Les axes sont adaptés à la taille finale de l'image (après padding).
+
+        Parameters:
+        -----------
+        psf_model : PSFModel
+            Instance de la classe PSFModel contenant :
+            - f_number (ouverture numérique)
+            - wavelength (longueur d'onde)
+            - N_size (taille de base de la pupille)
+            - pad_factor (facteur de padding utilisé lors du calcul)
+        axis_type : str, optional
+            Type d'axe à générer:
+            - 'lambda': axe en unités de lambda/D
+            - 'physical': axe en unités physiques (nm, um, mm)
+        unit : str, optional
+            Unité physique pour l'axe (si axis_type='physical'):
+            - 'nm' (nanomètres)
+            - 'um' (micromètres)
+            - 'mm' (millimètres)
+        domain : str
+            'spatial' pour PSF, 'frequential' pour FTM.
+
+        Returns:
+        --------
+        tuple
+            (x_axis, y_axis) : Les axes pour les plots 2D (PSF ou FTM)
+            (x_axis_1d, y_axis_1d) : Les axes pour les plots 1D (profiles)
+            unit_label : Label pour l'unité d'affichage
+        """
+        # Récupération des paramètres
+        f_number = self.get_f_number()
+        wavelength = self.get_wavelength()  # en nm (si non modifié)
+        N_size = self.get_size()
+        pad_factor = self.pad_factor
+
+        # Taille finale de l'image après padding
+        final_size = N_size * pad_factor
+
+        # Calcul du nombre d'onde (k)
+        k = 2 * np.pi / wavelength
+
+        if axis_type == 'lambda':
+            # Axes en unités de lambda/D (D = diamètre de pupille)
+
+            # Calcul du facteur d'échelle pour l'axe
+            # Le domaine spatial s'étend de -final_size/2 à +final_size/2 en pixels
+            # La conversion en lambda/D dépend de la taille physique de la pupille
+
+            # Taille physique de la pupille (D)
+            # Approximation: D ≈ N_size * pixel_size (taille en pixels pondérée par l'échelle physique)
+            # Mais comme on n'a pas d'échelle physique directe, on utilise f_number
+
+            # Échelle spatiale: chaque pixel couvre un angle θ ≈ pixel_size / (f_number * wavelength)
+            # En unités de lambda/D, un pixel couvre: (pixel_size * k) / (2π) = (1 / (f_number * 2)) pixels
+
+            # Donc l'axe en lambda/D va de:
+            extent_lambda_over_D = (final_size / 2) / (2 * f_number)
+
+            x_axis = np.linspace(-extent_lambda_over_D, extent_lambda_over_D, final_size)
+            y_axis = np.linspace(-extent_lambda_over_D, extent_lambda_over_D, final_size)
+
+            # Pour les plots 1D, on garde la même échelle
+            x_axis_1d = np.linspace(-extent_lambda_over_D, extent_lambda_over_D, final_size)
+            y_axis_1d = np.linspace(0, 1, final_size)  # Pour l'énergie circlée
+
+            unit_label = r"$(\lambda / D)$"
+
+        elif axis_type == 'physical':
+            # Axes en unités physiques (nm, um, mm)
+            # Calcul de la taille physique d'un pixel
+
+            # Taille physique de la pupille (D) - approximation
+            # D = f_number * wavelength (en nm)
+            D_nm = f_number * wavelength
+
+            # Taille physique de l'image finale (en nm)
+            image_size_physical_nm = (D_nm / N_size) * final_size
+
+            # Taille physique d'un pixel
+            pixel_size_nm = image_size_physical_nm / final_size
+
+            x_axis = np.linspace(-image_size_physical_nm/2, image_size_physical_nm/2, final_size)
+            y_axis = np.linspace(-image_size_physical_nm/2, image_size_physical_nm/2, final_size)
+
+            # Pour les plots 1D
+            x_axis_1d = np.linspace(-image_size_physical_nm/2, image_size_physical_nm/2, final_size)
+            y_axis_1d = np.linspace(0, pixel_size_nm * final_size, final_size)
+
+            # Conversion en unité demandée
+            if unit == 'nm':
+                x_axis, y_axis = x_axis, y_axis
+                unit_label = "nm"
+            elif unit == 'um':
+                x_axis, y_axis = x_axis / 1000, y_axis / 1000
+                unit_label = "µm"
+            elif unit == 'mm':
+                x_axis, y_axis = x_axis / 1e6, y_axis / 1e6
+                unit_label = "mm"
+            else:
+                raise ValueError("unit doit être 'nm', 'um' ou 'mm'")
+
+            # Mise à l'échelle correspondante pour les plots 1D
+            if unit == 'um':
+                x_axis_1d, y_axis_1d = x_axis_1d / 1000, y_axis_1d / 1000
+            elif unit == 'mm':
+                x_axis_1d, y_axis_1d = x_axis_1d / 1e6, y_axis_1d / 1e6
+
+        else:
+            raise ValueError("axis_type doit être 'lambda' ou 'physical'")
+
+        if domain == 'frequential':
+            # Calcul des fréquences spatiales
+            NA = 1 / (2 * f_number)  # Ouverture numérique
+            lambda_m = wavelength * 1e-9  # Conversion en mètres
+
+            # Fréquence de Nyquist (en cycles/m)
+            f_nyquist = NA / lambda_m
+
+            # Taille finale de l'image en mètres
+            D_m = f_number * lambda_m  # Taille physique de la pupille
+            image_size_m = (D_m / N_size) * final_size
+
+            # Fréquence d'échantillonnage (en cycles/m)
+            delta_f = 1 / image_size_m
+
+            # Axe fréquentiel (de -f_nyquist à +f_nyquist)
+            extent_f = f_nyquist
+            x_axis = np.linspace(-extent_f, extent_f, final_size)
+            y_axis = np.linspace(-extent_f, extent_f, final_size)
+
+            # Conversion en unités pratiques
+            if unit == 'cycles/um':
+                x_axis = x_axis * 1e6  # Conversion en cycles/µm
+                y_axis = y_axis * 1e6
+                unit_label = "cycles/µm"
+            elif unit == 'cycles/mm':
+                x_axis = x_axis * 1e3  # Conversion en cycles/mm
+                y_axis = y_axis * 1e3
+                unit_label = "cycles/mm"
+            else:
+                raise ValueError("Pour FTM, unit doit être 'cycles/um' ou 'cycles/mm'")
+
+            # Pour les plots 1D
+            x_axis_1d = np.linspace(0, extent_f * 1e6, final_size)  # Fréquences positives
+            y_axis_1d = np.linspace(0, 1, final_size)  # Magnitude normalisée
+
+        return (x_axis, y_axis), (x_axis_1d, y_axis_1d), unit_label
 
 
 if __name__ == '__main__':
@@ -370,6 +521,10 @@ if __name__ == '__main__':
     plt.plot(psf_slice_p[center-step:center+step], label='psf')
     plt.title('PSF slice')
     plt.legend()
+
+    (x_axis, y_axis), (x_axis_1d, y_axis_1d), unit_label = psf.generate_psf_ftm_axes()
+    print(x_axis)
+
 
     '''
     circled, circled_ok = psf.get_circled_energy()
