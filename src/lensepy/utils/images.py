@@ -260,7 +260,7 @@ def zoom_image_square(img, threshold=1e-3):
     y, x = np.where(mask)
 
     if len(x) == 0:
-        return img
+        return img, img//2
 
     # Distance maximale entre le centre de l'image
     # et la zone significative

@@ -97,6 +97,47 @@ StyleSheet = '''
 }
 '''
 
+MESSAGE_BOX = {
+    'WHITE':
+"""
+    QMessageBox {
+        background-color: #2b2b2b; 
+    }
+    QLabel { 
+        color: white; 
+        font-size: 14px; 
+    }
+    QPushButton { 
+        background-color: #444; 
+        color: white; 
+        border: 1px solid #666; 
+        padding: 5px; 
+    }
+    QPushButton:hover { 
+        background-color: #555; 
+    }
+""",
+    'BLACK':
+"""
+    QMessageBox {
+        background-color: #2b2b2b; 
+    }
+    QLabel { 
+        color: white; 
+        font-size: 14px; 
+    }
+    QPushButton { 
+        background-color: #444; 
+        color: white; 
+        border: 1px solid #666; 
+        padding: 5px; 
+    }
+    QPushButton:hover { 
+        background-color: #555; 
+    }
+"""
+}
+
 def progress_bar_color(bg_color, fg_color):
     css_text = (f'QProgressBar {{ border: 2px solid #444;'
                 f'border-radius: 5px; background-color: {bg_color};'
